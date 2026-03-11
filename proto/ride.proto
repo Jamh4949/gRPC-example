@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package ride;
+
+option go_package = "grpc-demo/pb";
+
+// GPS coordinate
+message Coordinate {
+  double latitude = 1;
+  double longitude = 2;
+}
+
+// Unary RPC
+message RideRequest {
+  string passenger_name = 1;
+  Coordinate origin = 2;
+  Coordinate destination = 3;
+}
+
+message RideResponse {
+  string ride_id = 1;
+  string driver_name = 2;
+  string vehicle = 3;
+  int32  estimated_minutes = 4;
+  string status = 5;
+}
+
+// Server streaming RPC
+message TrackRequest {
+  string ride_id = 1;
+}
+
+message GPSUpdate {
+  string ride_id = 1;
+  Coordinate position = 2;
+  double speed_kmh = 3;
+  string status = 4;
+  string timestamp = 5;
+  int32 progress_percent = 6;
+}
+
+// Client streaming RPC
+message RoutePoint {
+  Coordinate position  = 1;
+  string timestamp = 2;
+}
+
+message RouteSummary {
+  double total_km = 1;
+  int32  total_points = 2;
+  string duration = 3;
+  double avg_speed_kmh = 4;
+}
+
+// Bidirectional streaming RPC
+message ChatMessage {
+  string sender = 1;
+  string message = 2;
+  string timestamp = 3;
+}
+
+service RideService {
+  rpc RequestRide(RideRequest) returns (RideResponse);
+  rpc TrackRide(TrackRequest) returns (stream GPSUpdate);
+  rpc RecordRoute(stream RoutePoint) returns (RouteSummary);
+  rpc RideChat(stream ChatMessage) returns (stream ChatMessage);
+}
