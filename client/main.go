@@ -332,7 +332,7 @@ func main() {
 	conn, err := grpc.NewClient(
 		addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	)https://github.com/Jamh4949/gRPC-example/pull/1/conflict?name=proto%252Fride.proto&base_oid=00a55fdbfa3b8c4d6b306bbaa36077913b22c01a&head_oid=a4148d04b12f0a751ace2035390656cac087a4c8
 	if err != nil {
 		log.Fatalf(red+"Could not connect to %s: %v"+reset, addr, err)
 	}
