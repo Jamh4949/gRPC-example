@@ -1,121 +1,67 @@
-// =============================================================
-//  ride.proto  –  RideService: Demo completo de los 4 patrones
-//  de comunicacion de gRPC para una exposicion universitaria.
-//
-//  Patrones demostrados:
-//    1. Unary RPC           → RequestRide
-//    2. Server Streaming    → TrackRide
-//    3. Client Streaming    → RecordRoute
-//    4. Bidirectional (Bidi)→ RideChat
-// =============================================================
-
 syntax = "proto3";
 
 package ride;
 
-// Ruta del paquete Go que se generará en el directorio pb/
 option go_package = "grpc-demo/pb";
 
-// ─────────────────────────────────────────────────────────────
-//  MENSAJES COMPARTIDOS
-// ─────────────────────────────────────────────────────────────
-
-// Coordinate representa un punto GPS (latitud / longitud)
+// GPS coordinate
 message Coordinate {
-  double latitude  = 1;
+  double latitude = 1;
   double longitude = 2;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  PATRÓN 1 – UNARY RPC
-//  Cliente envía UN mensaje y recibe UNA respuesta.
-// ─────────────────────────────────────────────────────────────
-
-// Solicitud de viaje: pasajero indica origen, destino y su nombre
+// Unary RPC
 message RideRequest {
-  string     passenger_name = 1;
-  Coordinate origin         = 2;
-  Coordinate destination    = 3;
+  string passenger_name = 1;
+  Coordinate origin = 2;
+  Coordinate destination = 3;
 }
 
-// Respuesta del servidor confirmando el viaje con datos del conductor
 message RideResponse {
-  string ride_id           = 1; // ID único del viaje
-  string driver_name       = 2;
-  string vehicle           = 3;
-  int32  estimated_minutes = 4; // ETA en minutos
-  string status            = 5; // "CONFIRMED" | "NO_DRIVERS"
+  string ride_id = 1;
+  string driver_name = 2;
+  string vehicle = 3;
+  int32  estimated_minutes = 4;
+  string status = 5;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  PATRÓN 2 – SERVER STREAMING RPC
-//  Cliente envía UN mensaje y recibe un FLUJO de respuestas.
-// ─────────────────────────────────────────────────────────────
-
-// El cliente envía el ID del viaje para suscribirse al tracking
+// Server streaming RPC
 message TrackRequest {
   string ride_id = 1;
 }
 
-// El servidor emite una actualización GPS por cada tick
 message GPSUpdate {
-  string     ride_id          = 1;
-  Coordinate position         = 2;
-  double     speed_kmh        = 3;
-  string     status           = 4; // descripción del estado actual
-  string     timestamp        = 5;
-  int32      progress_percent = 6; // 0-100%
+  string ride_id = 1;
+  Coordinate position = 2;
+  double speed_kmh = 3;
+  string status = 4;
+  string timestamp = 5;
+  int32 progress_percent = 6;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  PATRÓN 3 – CLIENT STREAMING RPC
-//  Cliente envía un FLUJO de mensajes y recibe UNA respuesta.
-// ─────────────────────────────────────────────────────────────
-
-// El conductor transmite cada coordenada conforme avanza
+// Client streaming RPC
 message RoutePoint {
   Coordinate position  = 1;
-  string     timestamp = 2;
+  string timestamp = 2;
 }
 
-// El servidor responde al final del stream con el resumen del trayecto
 message RouteSummary {
-  double total_km         = 1;
-  int32  total_points     = 2;
-  string duration         = 3; // ej. "4m32s"
-  double avg_speed_kmh    = 4;
+  double total_km = 1;
+  int32  total_points = 2;
+  string duration = 3;
+  double avg_speed_kmh = 4;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  PATRÓN 4 – BIDIRECTIONAL STREAMING RPC
-//  Cliente y servidor se envían FLUJOS de mensajes en paralelo.
-// ─────────────────────────────────────────────────────────────
-
-// Mensaje de chat entre el pasajero y el conductor
+// Bidirectional streaming RPC
 message ChatMessage {
-  string sender    = 1; // "Pasajero" o "Conductor"
-  string message   = 2;
+  string sender = 1;
+  string message = 2;
   string timestamp = 3;
 }
 
-// ─────────────────────────────────────────────────────────────
-//  DEFINICIÓN DEL SERVICIO
-// ─────────────────────────────────────────────────────────────
 service RideService {
-
-  // 1. UNARY: un request → una response
-  //    Solicitar un viaje y obtener confirmación al instante.
   rpc RequestRide(RideRequest) returns (RideResponse);
-
-  // 2. SERVER STREAMING: un request → flujo de responses
-  //    Suscribirse a actualizaciones GPS del conductor en tiempo real.
   rpc TrackRide(TrackRequest) returns (stream GPSUpdate);
-
-  // 3. CLIENT STREAMING: flujo de requests → una response
-  //    El conductor envía su ruta completa; el servidor calcula estadísticas.
   rpc RecordRoute(stream RoutePoint) returns (RouteSummary);
-
-  // 4. BIDIRECTIONAL STREAMING: flujo de requests ↔ flujo de responses
-  //    Chat en vivo entre pasajero y conductor durante el viaje.
   rpc RideChat(stream ChatMessage) returns (stream ChatMessage);
 }

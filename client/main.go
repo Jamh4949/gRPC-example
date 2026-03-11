@@ -1,12 +1,3 @@
-// =============================================================
-//  client/main.go  –  Cliente demostrativo del RideService
-//
-//  Ejecuta secuencialmente los 4 patrones de gRPC con pausas
-//  interactivas para facilitar la explicacion en vivo.
-//
-//  Ejecutar: go run client/main.go
-// =============================================================
-
 package main
 
 import (
@@ -25,7 +16,6 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-// ─── Paleta de colores ────────────────────────────────────────────────────────
 const (
 	reset   = "\033[0m"
 	bold    = "\033[1m"
@@ -40,28 +30,29 @@ const (
 
 var stdin = bufio.NewReader(os.Stdin)
 
-// ─── Helpers visuales ─────────────────────────────────────────────────────────
+// Visual helper functions
+
 func header(num int, title, subtitle string) {
 	bar := "══════════════════════════════════════════════════════"
 	fmt.Printf("\n"+blue+bold+
 		"╔%s╗\n"+
-		"║  DEMO %d/4 %-44s║\n"+
+		"║ DEMO %d/4 %-44s║\n"+
 		"║  %-52s║\n"+
 		"╚%s╝"+reset+"\n\n",
 		bar, num, title, subtitle, bar)
 }
 
 func logSend(format string, a ...any) {
-	fmt.Printf(cyan+"  [CLIENT →] "+reset+format+"\n", a...)
+	fmt.Printf(cyan+"  [CLIENT] "+reset+format+"\n", a...)
 }
 
 func logRecv(format string, a ...any) {
-	fmt.Printf(green+"  [CLIENT ←] "+reset+format+"\n", a...)
+	fmt.Printf(green+"  [SERVER] "+reset+format+"\n", a...)
 }
 
 func logChat(sender, msg string) {
 	var color string
-	if sender == "Pasajero" {
+	if sender == "Passenger" {
 		color = yellow
 	} else {
 		color = magenta
@@ -70,67 +61,83 @@ func logChat(sender, msg string) {
 }
 
 func pause(prompt string) {
-	fmt.Printf("\n"+yellow+bold+"  ⏸  %s"+reset+"  [Presiona Enter]\n", prompt)
+	fmt.Printf("\n"+yellow+bold+"  %s"+reset+"  [Press Enter]\n", prompt)
 	stdin.ReadString('\n')
+}
+
+func buildProgressBar(pct, width int) string {
+	filled := pct * width / 100
+	bar := "["
+
+	for i := 0; i < width; i++ {
+		if i < filled {
+			bar += green + "█" + reset
+		} else {
+			bar += white + "░" + reset
+		}
+	}
+
+	bar += fmt.Sprintf("] %3d%%", pct)
+	return bar
 }
 
 func separator() {
 	fmt.Println(white + "  ────────────────────────────────────────────────────" + reset)
 }
 
-// =============================================================
-//  DEMO 1 – UNARY RPC: RequestRide
-// =============================================================
+// Demo 1
 func demoUnary(client pb.RideServiceClient) string {
-	header(1, "UNARY RPC", "RequestRide — 1 solicitud → 1 respuesta")
+	header(1, "UNARY RPC", "RequestRide - single request and single response")
 
-	fmt.Println(white + "  Concepto:" + reset)
-	fmt.Println("  El cliente envía UN mensaje y espera UNA sola respuesta.")
-	fmt.Println("  Igual que una llamada HTTP/REST normal.")
-	pause("Demostrar RequestRide")
+	fmt.Println(white + "Concept:" + reset)
+	fmt.Println("The client sends one request and receives exactly one response.")
+	fmt.Println("This pattern is similar to a traditional HTTP request.")
+
+	pause("Start RequestRide demonstration")
 
 	req := &pb.RideRequest{
-		PassengerName: "Alex Estudiante",
+		PassengerName: "Alex Student",
 		Origin:        &pb.Coordinate{Latitude: -16.5000, Longitude: -68.1500},
 		Destination:   &pb.Coordinate{Latitude: -16.5200, Longitude: -68.1300},
 	}
 
-	logSend("RequestRide( pasajero=%q )", req.PassengerName)
-	logSend("  Origen  → lat:%.4f  lng:%.4f", req.Origin.Latitude, req.Origin.Longitude)
-	logSend("  Destino → lat:%.4f  lng:%.4f", req.Destination.Latitude, req.Destination.Longitude)
+	logSend("RequestRide(passenger=%q)", req.PassengerName)
+	logSend("Origin:      lat=%.4f  lng=%.4f", req.Origin.Latitude, req.Origin.Longitude)
+	logSend("Destination: lat=%.4f  lng=%.4f", req.Destination.Latitude, req.Destination.Longitude)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	resp, err := client.RequestRide(ctx, req)
 	if err != nil {
-		log.Fatalf(red+"Error en RequestRide: %v"+reset, err)
+		log.Fatalf(red+"RequestRide failed: %v"+reset, err)
 	}
 
 	separator()
-	logRecv(bold+"Viaje CONFIRMADO"+reset)
-	logRecv("  Ride ID   : "+bold+"%s"+reset, resp.RideId)
-	logRecv("  Conductor : %s", resp.DriverName)
-	logRecv("  Vehículo  : %s", resp.Vehicle)
-	logRecv("  ETA       : %d minutos", resp.EstimatedMinutes)
-	logRecv("  Estado    : "+green+"%s"+reset, resp.Status)
 
-	fmt.Printf("\n"+green+bold+"  ✓ Unary RPC exitoso — viaje %s creado\n"+reset, resp.RideId)
+	logRecv(bold + "Ride confirmed" + reset)
+	logRecv("Ride ID  : %s", resp.RideId)
+	logRecv("Driver   : %s", resp.DriverName)
+	logRecv("Vehicle  : %s", resp.Vehicle)
+	logRecv("ETA      : %d minutes", resp.EstimatedMinutes)
+	logRecv("Status   : %s", resp.Status)
+
+	fmt.Printf("\n"+green+bold+"Unary RPC completed. Ride %s created.\n"+reset, resp.RideId)
+
 	return resp.RideId
 }
 
-// =============================================================
-//  DEMO 2 – SERVER STREAMING: TrackRide
-// =============================================================
+// Demo 2
 func demoServerStream(client pb.RideServiceClient, rideID string) {
-	header(2, "SERVER STREAMING", "TrackRide — 1 solicitud → flujo continuo de respuestas")
+	header(2, "SERVER STREAMING", "TrackRide - one request and multiple responses")
 
-	fmt.Println(white + "  Concepto:" + reset)
-	fmt.Println("  El cliente hace UNA solicitud pero el servidor responde con")
-	fmt.Println("  MÚLTIPLES mensajes (stream) — ideal para datos en tiempo real.")
-	pause("Demostrar TrackRide")
+	fmt.Println(white + "Concept:" + reset)
+	fmt.Println("The client sends one request and the server responds")
+	fmt.Println("with a continuous stream of messages.")
 
-	logSend("TrackRide( ride_id=%q )", rideID)
+	pause("Start TrackRide demonstration")
+
+	logSend("TrackRide(ride_id=%q)", rideID)
 	fmt.Println()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -138,19 +145,22 @@ func demoServerStream(client pb.RideServiceClient, rideID string) {
 
 	stream, err := client.TrackRide(ctx, &pb.TrackRequest{RideId: rideID})
 	if err != nil {
-		log.Fatalf(red+"Error abriendo stream TrackRide: %v"+reset, err)
+		log.Fatalf(red+"TrackRide stream error: %v"+reset, err)
 	}
 
 	for {
 		update, err := stream.Recv()
+
 		if err == io.EOF {
 			break
 		}
+
 		if err != nil {
-			log.Fatalf(red+"Error recibiendo GPS: %v"+reset, err)
+			log.Fatalf(red+"Error receiving update: %v"+reset, err)
 		}
 
 		bar := buildProgressBar(int(update.ProgressPercent), 20)
+
 		logRecv("[%s] %s  %.0f km/h  %s",
 			update.Timestamp,
 			bar,
@@ -159,44 +169,27 @@ func demoServerStream(client pb.RideServiceClient, rideID string) {
 		)
 	}
 
-	fmt.Println("\n" + green+bold + "  ✓ Server Streaming completo — GPS tracking finalizado" + reset)
+	fmt.Println("\n" + green + bold + "Server streaming completed. Tracking finished." + reset)
 }
 
-// buildProgressBar genera una barra visual de progreso
-func buildProgressBar(pct, width int) string {
-	filled := pct * width / 100
-	bar := "["
-	for i := 0; i < width; i++ {
-		if i < filled {
-			bar += green + "█" + reset
-		} else {
-			bar += white + "░" + reset
-		}
-	}
-	bar += fmt.Sprintf("] %3d%%", pct)
-	return bar
-}
-
-// =============================================================
-//  DEMO 3 – CLIENT STREAMING: RecordRoute
-// =============================================================
+// Demo 3
 func demoClientStream(client pb.RideServiceClient) {
-	header(3, "CLIENT STREAMING", "RecordRoute — flujo de solicitudes → 1 respuesta final")
+	header(3, "CLIENT STREAMING", "RecordRoute - multiple requests and one response")
 
-	fmt.Println(white + "  Concepto:" + reset)
-	fmt.Println("  El cliente envía MÚLTIPLES mensajes en stream y el servidor")
-	fmt.Println("  solo responde UNA VEZ al final (cuando el cliente cierra el stream).")
-	pause("Demostrar RecordRoute")
+	fmt.Println(white + "Concept:" + reset)
+	fmt.Println("The client sends multiple messages to the server.")
+	fmt.Println("The server responds only once when the stream finishes.")
+
+	pause("Start RecordRoute demonstration")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	stream, err := client.RecordRoute(ctx)
 	if err != nil {
-		log.Fatalf(red+"Error abriendo stream RecordRoute: %v"+reset, err)
+		log.Fatalf(red+"Error opening RecordRoute stream: %v"+reset, err)
 	}
 
-	// Waypoints del trayecto del conductor
 	waypoints := []struct{ lat, lng float64 }{
 		{-16.5040, -68.1454},
 		{-16.5055, -68.1442},
@@ -208,162 +201,167 @@ func demoClientStream(client pb.RideServiceClient) {
 		{-16.5135, -68.1357},
 	}
 
-	logSend("Enviando %d puntos de ruta al servidor…", len(waypoints))
+	logSend("Sending %d route points to server", len(waypoints))
 	fmt.Println()
 
 	for i, wp := range waypoints {
+
 		pt := &pb.RoutePoint{
 			Position:  &pb.Coordinate{Latitude: wp.lat, Longitude: wp.lng},
 			Timestamp: time.Now().Format("15:04:05"),
 		}
+
 		if err := stream.Send(pt); err != nil {
-			log.Fatalf(red+"Error enviando punto: %v"+reset, err)
+			log.Fatalf(red+"Error sending point: %v"+reset, err)
 		}
-		logSend("Punto #%02d enviado → (%.4f, %.4f)", i+1, wp.lat, wp.lng)
+
+		logSend("Point %02d sent (%.4f, %.4f)", i+1, wp.lat, wp.lng)
+
 		time.Sleep(600 * time.Millisecond)
 	}
 
-	// Cerrar el stream y recibir la única respuesta del servidor
 	summary, err := stream.CloseAndRecv()
 	if err != nil {
-		log.Fatalf(red+"Error recibiendo resumen: %v"+reset, err)
+		log.Fatalf(red+"Error receiving summary: %v"+reset, err)
 	}
 
 	separator()
-	logRecv(bold + "Resumen del trayecto:" + reset)
-	logRecv("  Distancia total : "+bold+"%.3f km"+reset, summary.TotalKm)
-	logRecv("  Puntos grabados : %d", summary.TotalPoints)
-	logRecv("  Duración        : %s", summary.Duration)
-	logRecv("  Velocidad prom. : %.0f km/h", summary.AvgSpeedKmh)
 
-	fmt.Println("\n" + green+bold + "  ✓ Client Streaming completo — trayecto registrado" + reset)
+	logRecv(bold + "Route summary:" + reset)
+	logRecv("Total distance : %.3f km", summary.TotalKm)
+	logRecv("Points sent    : %d", summary.TotalPoints)
+	logRecv("Duration       : %s", summary.Duration)
+	logRecv("Average speed  : %.0f km/h", summary.AvgSpeedKmh)
+
+	fmt.Println("\n" + green + bold + "Client streaming completed. Route recorded." + reset)
 }
 
-// =============================================================
-//  DEMO 4 – BIDIRECTIONAL STREAMING: RideChat
-// =============================================================
+// Demo 4
 func demoBidiStream(client pb.RideServiceClient) {
-	header(4, "BIDI STREAMING", "RideChat — flujo bidireccional simultáneo")
+	header(4, "BIDIRECTIONAL STREAMING", "RideChat - simultaneous two-way streaming")
 
-	fmt.Println(white + "  Concepto:" + reset)
-	fmt.Println("  AMBOS extremos (cliente y servidor) envían mensajes")
-	fmt.Println("  SIMULTÁNEAMENTE usando goroutines independientes.")
-	fmt.Println("  Es el patrón más potente — ideal para chats, juegos, etc.")
-	pause("Demostrar RideChat")
+	fmt.Println(white + "Concept:" + reset)
+	fmt.Println("Both client and server send messages simultaneously.")
+	fmt.Println("Each side can send and receive independently.")
+
+	pause("Start RideChat demonstration")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	stream, err := client.RideChat(ctx)
 	if err != nil {
-		log.Fatalf(red+"Error abriendo stream RideChat: %v"+reset, err)
+		log.Fatalf(red+"Error opening RideChat stream: %v"+reset, err)
 	}
 
-	// Mensajes que enviará el pasajero
 	passengerLines := []string{
-		"Hola! Ya estoy listo, estoy frente al edificio verde.",
-		"Ok, ¿puedes tomar la ruta por Av. Arce? Hay menos tráfico.",
-		"Hay un desvío en la calle Loayza, avísame.",
-		"Perfecto, te veo. Soy el de la mochila azul.",
-		"Llegamos, muchas gracias! Viaje 5 estrellas.",
+		"Hello. I am waiting near the green building.",
+		"Could you take the main avenue? Traffic is lighter.",
+		"There is a small detour ahead.",
+		"I see the car. I have a blue backpack.",
+		"Thank you for the ride.",
 	}
 
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	// ── Goroutine 1: enviar mensajes del pasajero ──────────────
+	// Send user messages
 	go func() {
 		defer wg.Done()
+
 		for _, line := range passengerLines {
+
 			msg := &pb.ChatMessage{
-				Sender:    "Pasajero",
+				Sender:    "Passenger",
 				Message:   line,
 				Timestamp: time.Now().Format("15:04:05"),
 			}
+
 			if err := stream.Send(msg); err != nil {
 				return
 			}
-			logChat("Pasajero", line)
-			time.Sleep(1200 * time.Millisecond) // pausa para que se vea el intercambio
+
+			logChat("Passenger", line)
+
+			time.Sleep(1200 * time.Millisecond)
 		}
-		stream.CloseSend() // señal de fin al servidor
+
+		stream.CloseSend()
 	}()
 
-	// ── Goroutine 2: recibir respuestas del conductor ──────────
+	// Receive rider responses
 	go func() {
 		defer wg.Done()
+
 		for {
+
 			msg, err := stream.Recv()
+
 			if err == io.EOF {
 				return
 			}
+
 			if err != nil {
 				return
 			}
-			logChat("Conductor", msg.Message)
+
+			logChat("Driver", msg.Message)
 		}
 	}()
 
-	wg.Wait() // esperar que ambas goroutines terminen
+	wg.Wait()
 
-	fmt.Println("\n" + green+bold + "  ✓ Bidi Streaming completo — chat finalizado" + reset)
+	fmt.Println("\n" + green + bold + "Bidirectional streaming completed. Chat finished." + reset)
 }
 
-// =============================================================
-//  MAIN
-// =============================================================
 func main() {
-	// Banner de inicio
 	fmt.Println()
 	fmt.Println(cyan + bold + "╔══════════════════════════════════════════════════════╗")
-	fmt.Println("║         🚗  RIDE SERVICE — gRPC Demo Client           ║")
-	fmt.Println("║                                                        ║")
-	fmt.Println("║  Este cliente demostrará los 4 patrones de gRPC:       ║")
-	fmt.Println("║   1. Unary RPC          — RequestRide                  ║")
-	fmt.Println("║   2. Server Streaming   — TrackRide                    ║")
-	fmt.Println("║   3. Client Streaming   — RecordRoute                  ║")
-	fmt.Println("║   4. Bidi Streaming     — RideChat                     ║")
+	fmt.Println("║           RIDE SERVICE - gRPC Demo Client            ║")
+	fmt.Println("║                                                      ║")
+	fmt.Println("║  This client demonstrates the four gRPC patterns:    ║")
+	fmt.Println("║  1. Unary RPC                                        ║")
+	fmt.Println("║  2. Server Streaming                                 ║")
+	fmt.Println("║  3. Client Streaming                                 ║")
+	fmt.Println("║  4. Bidirectional Streaming                          ║")
 	fmt.Println("╚══════════════════════════════════════════════════════╝" + reset)
 	fmt.Println()
 
-	// Conectar al servidor (sin TLS para simplificidad del demo)
-	// grpc.NewClient conecta de forma lazy; la conexión física ocurre en la primera llamada.
 	addr := "localhost:50051"
+
 	conn, err := grpc.NewClient(
 		addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	)https://github.com/Jamh4949/gRPC-example/pull/1/conflict?name=proto%252Fride.proto&base_oid=00a55fdbfa3b8c4d6b306bbaa36077913b22c01a&head_oid=a4148d04b12f0a751ace2035390656cac087a4c8
 	if err != nil {
-		log.Fatalf(red+"No se pudo conectar a %s: %v"+reset, addr, err)
+		log.Fatalf(red+"Could not connect to %s: %v"+reset, addr, err)
 	}
+
 	defer conn.Close()
 
-	fmt.Printf(green+"  ✓ Conectado al servidor en %s\n"+reset, addr)
+	fmt.Printf(green+"Connected to server at %s\n"+reset, addr)
 
 	client := pb.NewRideServiceClient(conn)
 
-	// ── Demo 1: UNARY ──────────────────────────────────────────
 	rideID := demoUnary(client)
-	pause("Continuar al Demo 2")
+	pause("Continue to Demo 2")
 
-	// ── Demo 2: SERVER STREAMING ───────────────────────────────
 	demoServerStream(client, rideID)
-	pause("Continuar al Demo 3")
+	pause("Continue to Demo 3")
 
-	// ── Demo 3: CLIENT STREAMING ───────────────────────────────
 	demoClientStream(client)
-	pause("Continuar al Demo 4")
+	pause("Continue to Demo 4")
 
-	// ── Demo 4: BIDI STREAMING ─────────────────────────────────
 	demoBidiStream(client)
 
-	// Fin del demo
 	fmt.Println()
 	fmt.Println(green + bold + "╔══════════════════════════════════════════════════════╗")
-	fmt.Println("║          ✅  DEMO COMPLETO — 4/4 patrones              ║")
-	fmt.Println("║                                                        ║")
-	fmt.Println("║   Unary          ✓   Server Streaming  ✓              ║")
-	fmt.Println("║   Client Stream  ✓   Bidi Streaming    ✓              ║")
+	fmt.Println("║                DEMONSTRATION COMPLETE                ║")
+	fmt.Println("║                                                      ║")
+	fmt.Println("║  Unary RPC              Completed                    ║")
+	fmt.Println("║  Server Streaming       Completed                    ║")
+	fmt.Println("║  Client Streaming       Completed                    ║")
+	fmt.Println("║  Bidirectional Stream   Completed                    ║")
 	fmt.Println("╚══════════════════════════════════════════════════════╝" + reset)
 	fmt.Println()
 }
